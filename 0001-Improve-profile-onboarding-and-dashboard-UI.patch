@@ -1,0 +1,1923 @@
+From 71c722f7caf5dff6bbfdd7a52cba144e6764500e Mon Sep 17 00:00:00 2001
+From: sandra-maria-jose <95037749+sandra-maria-jose@users.noreply.github.com>
+Date: Thu, 14 May 2026 12:28:33 +0530
+Subject: [PATCH] Improve profile onboarding and dashboard UI
+
+---
+ src/main/java/de/buw/se/DashboardView.java | 358 ++++++-----
+ src/main/java/de/buw/se/ProfileView.java   | 517 ++++++++++++----
+ src/main/resources/style.css               | 667 ++++++++++++++++-----
+ 3 files changed, 1136 insertions(+), 406 deletions(-)
+
+diff --git a/src/main/java/de/buw/se/DashboardView.java b/src/main/java/de/buw/se/DashboardView.java
+index f8de412..affcb91 100644
+--- a/src/main/java/de/buw/se/DashboardView.java
++++ b/src/main/java/de/buw/se/DashboardView.java
+@@ -18,10 +18,7 @@ public class DashboardView {
+     private final TaskRepository taskRepository = new TaskRepository();
+ 
+     private VBox taskList;
+-    private Label totalTasksLabel;
+-    private Label pendingTasksLabel;
+-    private Label completedTasksLabel;
+-    private Label workloadLabel;
++    private Label missionCountLabel;
+ 
+     public DashboardView(Student student) {
+         this.student = student;
+@@ -29,17 +26,15 @@ public class DashboardView {
+ 
+     public void show(Stage stage) {
+         BorderPane root = new BorderPane();
+-        root.getStyleClass().add("dashboard-root");
++        root.getStyleClass().add("creative-dashboard-root");
+ 
+         HBox header = createHeader(stage);
+-        VBox profilePanel = createProfilePanel(stage);
+-        VBox centerPanel = createCenterPanel();
+-        VBox summaryPanel = createSummaryPanel();
++        VBox leftPanel = createStudentPanel(stage);
++        VBox centerPanel = createMissionBoard();
+ 
+         root.setTop(header);
+-        root.setLeft(profilePanel);
++        root.setLeft(leftPanel);
+         root.setCenter(centerPanel);
+-        root.setRight(summaryPanel);
+ 
+         Scene scene = new Scene(root, 1150, 700);
+ 
+@@ -48,7 +43,7 @@ public class DashboardView {
+             scene.getStylesheets().add(cssFile.toExternalForm());
+         }
+ 
+-        stage.setTitle("Student Study Planner Dashboard");
++        stage.setTitle("Student Study Planner - Dashboard");
+         stage.setScene(scene);
+         stage.show();
+ 
+@@ -56,56 +51,55 @@ public class DashboardView {
+     }
+ 
+     private HBox createHeader(Stage stage) {
+-        Label title = new Label("📚 Student Study Planner");
+-        title.getStyleClass().add("dashboard-title");
++        Label greeting = new Label("Hi, " + student.getFullName() + " 👋");
++        greeting.getStyleClass().add("creative-dashboard-greeting");
+ 
+-        Label subtitle = new Label("Plan your academic missions smarter");
+-        subtitle.getStyleClass().add("dashboard-subtitle");
++        Label subtitle = new Label("Ready to stay focused and achieve more?");
++        subtitle.getStyleClass().add("creative-dashboard-subtitle");
+ 
+-        VBox titleBox = new VBox(3, title, subtitle);
++        VBox titleBox = new VBox(4, greeting, subtitle);
+ 
+-        Button addTaskButton = new Button("+ Add Mission");
+-        addTaskButton.getStyleClass().add("primary-button");
++        Button addTaskButton = new Button("+ Add study session");
++        addTaskButton.getStyleClass().add("creative-primary-button");
+         addTaskButton.setOnAction(e -> showAddTaskDialog());
+ 
+-        Button profileButton = new Button("Profiles");
+-        profileButton.getStyleClass().add("secondary-button");
++        Button profileButton = new Button("Profile");
++        profileButton.getStyleClass().add("creative-soft-button");
+         profileButton.setOnAction(e -> new ProfileView().show(stage));
+ 
+         Region spacer = new Region();
+         HBox.setHgrow(spacer, Priority.ALWAYS);
+ 
+-        HBox header = new HBox(15, titleBox, spacer, addTaskButton, profileButton);
+-        header.setPadding(new Insets(18));
++        HBox header = new HBox(18, titleBox, spacer, addTaskButton, profileButton);
++        header.setPadding(new Insets(24, 30, 18, 30));
+         header.setAlignment(Pos.CENTER_LEFT);
+-        header.getStyleClass().add("dashboard-header");
++        header.getStyleClass().add("creative-dashboard-header");
+ 
+         return header;
+     }
+ 
+-    private VBox createProfilePanel(Stage stage) {
+-        Label heading = new Label("Student Profile");
+-        heading.getStyleClass().add("side-heading");
+-
++    private VBox createStudentPanel(Stage stage) {
+         Label avatar = new Label("🎓");
+-        avatar.getStyleClass().add("profile-avatar");
++        avatar.getStyleClass().add("creative-avatar");
+ 
+         Label name = new Label(student.getFullName());
+-        name.getStyleClass().add("profile-name");
++        name.getStyleClass().add("creative-profile-name");
++        name.setWrapText(true);
+ 
+-        Label university = new Label("University\n" + student.getUniversity());
+-        university.getStyleClass().add("profile-info");
++        Label role = new Label("Student Profile");
++        role.getStyleClass().add("creative-profile-role");
+ 
+-        Label course = new Label("Course\n" + student.getCourseProgram());
+-        course.getStyleClass().add("profile-info");
++        VBox profileTop = new VBox(8, avatar, name, role);
++        profileTop.setAlignment(Pos.CENTER);
+ 
+-        Label semester = new Label("Semester\n" + student.getSemester());
+-        semester.getStyleClass().add("profile-info");
++        VBox universityCard = createProfileInfoCard("🏫", "University", student.getUniversity());
++        VBox courseCard = createProfileInfoCard("📘", "Course", student.getCourseProgram());
++        VBox semesterCard = createProfileInfoCard("📅", "Semester", student.getSemester());
+ 
+-        Button deleteProfileButton = new Button("Delete Profile");
+-        deleteProfileButton.getStyleClass().add("danger-button");
++        Button deleteButton = new Button("Delete Profile");
++        deleteButton.getStyleClass().add("creative-danger-button");
+ 
+-        deleteProfileButton.setOnAction(e -> {
++        deleteButton.setOnAction(e -> {
+             Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+             alert.setTitle("Delete Profile");
+             alert.setHeaderText("Delete " + student.getFullName() + "?");
+@@ -119,73 +113,74 @@ public class DashboardView {
+             });
+         });
+ 
+-        VBox panel = new VBox(16, heading, avatar, name, university, course, semester, deleteProfileButton);
+-        panel.setPadding(new Insets(20));
+-        panel.setPrefWidth(260);
+-        panel.getStyleClass().add("dashboard-side-panel");
++        VBox panel = new VBox(
++                18,
++                profileTop,
++                universityCard,
++                courseCard,
++                semesterCard,
++                deleteButton
++        );
++
++        panel.setPadding(new Insets(24));
++        panel.setPrefWidth(290);
++        panel.getStyleClass().add("creative-left-panel");
+ 
+         return panel;
+     }
+ 
+-    private VBox createCenterPanel() {
+-        Label heading = new Label("Active Study Missions");
+-        heading.getStyleClass().add("section-title");
++    private VBox createProfileInfoCard(String icon, String title, String value) {
++        Label iconLabel = new Label(icon);
++        iconLabel.getStyleClass().add("creative-info-icon");
+ 
+-        Label hint = new Label("Track your tasks, deadlines, priorities, and progress.");
+-        hint.getStyleClass().add("section-subtitle");
++        Label titleLabel = new Label(title);
++        titleLabel.getStyleClass().add("creative-info-title");
+ 
+-        taskList = new VBox(14);
++        Label valueLabel = new Label(value);
++        valueLabel.getStyleClass().add("creative-info-value");
++        valueLabel.setWrapText(true);
+ 
+-        ScrollPane scrollPane = new ScrollPane(taskList);
+-        scrollPane.setFitToWidth(true);
+-        scrollPane.getStyleClass().add("task-scroll");
++        VBox textBox = new VBox(3, titleLabel, valueLabel);
+ 
+-        VBox center = new VBox(12, heading, hint, scrollPane);
+-        center.setPadding(new Insets(24));
++        HBox row = new HBox(10, iconLabel, textBox);
++        row.setAlignment(Pos.CENTER_LEFT);
+ 
+-        return center;
+-    }
+-
+-    private VBox createSummaryPanel() {
+-        Label heading = new Label("Study Summary");
+-        heading.getStyleClass().add("side-heading");
++        VBox card = new VBox(row);
++        card.setPadding(new Insets(14));
++        card.getStyleClass().add("creative-profile-info-card");
+ 
+-        totalTasksLabel = new Label();
+-        pendingTasksLabel = new Label();
+-        completedTasksLabel = new Label();
+-        workloadLabel = new Label();
++        return card;
++    }
+ 
+-        totalTasksLabel.getStyleClass().add("summary-number");
+-        pendingTasksLabel.getStyleClass().add("summary-number");
+-        completedTasksLabel.getStyleClass().add("summary-number");
+-        workloadLabel.getStyleClass().add("workload-label");
++    private VBox createMissionBoard() {
++        Label boardTitle = new Label("My Study Missions 📝");
++        boardTitle.getStyleClass().add("creative-section-title");
+ 
+-        VBox totalCard = createSummaryCard("Total Missions", totalTasksLabel);
+-        VBox pendingCard = createSummaryCard("Pending", pendingTasksLabel);
+-        VBox completedCard = createSummaryCard("Completed", completedTasksLabel);
++        Label boardSubtitle = new Label("Add, complete, and delete your personal study tasks.");
++        boardSubtitle.getStyleClass().add("creative-section-subtitle");
++        boardSubtitle.setWrapText(true);
+ 
+-        Label workloadHeading = new Label("Workload Status");
+-        workloadHeading.getStyleClass().add("summary-title");
++        missionCountLabel = new Label("0 missions");
++        missionCountLabel.getStyleClass().add("creative-mission-count");
+ 
+-        VBox workloadCard = new VBox(8, workloadHeading, workloadLabel);
+-        workloadCard.getStyleClass().add("summary-card");
++        Region spacer = new Region();
++        HBox.setHgrow(spacer, Priority.ALWAYS);
+ 
+-        VBox panel = new VBox(16, heading, totalCard, pendingCard, completedCard, workloadCard);
+-        panel.setPadding(new Insets(20));
+-        panel.setPrefWidth(280);
+-        panel.getStyleClass().add("dashboard-right-panel");
++        HBox titleRow = new HBox(12, boardTitle, spacer, missionCountLabel);
++        titleRow.setAlignment(Pos.CENTER_LEFT);
+ 
+-        return panel;
+-    }
++        taskList = new VBox(16);
++        taskList.setPadding(new Insets(5));
+ 
+-    private VBox createSummaryCard(String title, Label valueLabel) {
+-        Label titleLabel = new Label(title);
+-        titleLabel.getStyleClass().add("summary-title");
++        ScrollPane scrollPane = new ScrollPane(taskList);
++        scrollPane.setFitToWidth(true);
++        scrollPane.getStyleClass().add("creative-task-scroll");
+ 
+-        VBox card = new VBox(8, titleLabel, valueLabel);
+-        card.getStyleClass().add("summary-card");
++        VBox center = new VBox(14, titleRow, boardSubtitle, scrollPane);
++        center.setPadding(new Insets(24, 28, 28, 28));
++        center.getStyleClass().add("creative-center-panel");
+ 
+-        return card;
++        return center;
+     }
+ 
+     private void refreshDashboard() {
+@@ -201,55 +196,71 @@ public class DashboardView {
+             }
+         }
+ 
+-        updateSummary(tasks);
++        missionCountLabel.setText(tasks.size() == 1 ? "1 mission" : tasks.size() + " missions");
+     }
+ 
+     private VBox createEmptyState() {
+-        Label icon = new Label("📭");
+-        icon.setStyle("-fx-font-size: 50px;");
++        Label icon = new Label("⏳");
++        icon.getStyleClass().add("creative-empty-icon");
+ 
+         Label title = new Label("No study missions yet");
+-        title.getStyleClass().add("empty-title");
++        title.getStyleClass().add("creative-empty-title");
++
++        Label text = new Label("Create your first task and start organizing your day.");
++        text.getStyleClass().add("creative-empty-text");
++        text.setWrapText(true);
+ 
+-        Label text = new Label("Click “Add Mission” to create your first task.");
+-        text.getStyleClass().add("empty-text");
++        Button addButton = new Button("+ Create First Mission");
++        addButton.getStyleClass().add("creative-primary-button");
++        addButton.setOnAction(e -> showAddTaskDialog());
+ 
+-        VBox box = new VBox(10, icon, title, text);
++        VBox box = new VBox(16, icon, title, text, addButton);
+         box.setAlignment(Pos.CENTER);
+-        box.setPadding(new Insets(40));
+-        box.getStyleClass().add("empty-state");
++        box.setPadding(new Insets(70));
++        box.getStyleClass().add("creative-empty-state");
+ 
+         return box;
+     }
+ 
+     private VBox createTaskCard(Task task) {
+         Label subject = new Label("📘 " + task.getSubject());
+-        subject.getStyleClass().add("subject-chip");
++        subject.getStyleClass().add("creative-subject-chip");
+ 
+-        Label priority = new Label(task.getPriority() + " Priority");
++        Label priority = new Label(task.getPriority());
+         priority.getStyleClass().add(getPriorityStyle(task.getPriority()));
+ 
+-        Label status = new Label(task.getStatus());
++        Label status = new Label(task.getStatus().equalsIgnoreCase("Completed") ? "Completed" : "Pending");
+         status.getStyleClass().add(
+                 task.getStatus().equalsIgnoreCase("Completed")
+-                        ? "status-completed"
+-                        : "status-pending"
++                        ? "creative-status-completed"
++                        : "creative-status-pending"
+         );
+ 
+-        HBox chips = new HBox(8, subject, priority, status);
++        Region spacer = new Region();
++        HBox.setHgrow(spacer, Priority.ALWAYS);
++
++        HBox chips = new HBox(8, subject, priority, spacer, status);
++        chips.setAlignment(Pos.CENTER_LEFT);
+ 
+         Label title = new Label(task.getTitle());
+-        title.getStyleClass().add("task-title");
++        title.getStyleClass().add("creative-task-title");
++        title.setWrapText(true);
+ 
+-        Label description = new Label(task.getDescription());
++        Label description = new Label(
++                task.getDescription() == null || task.getDescription().isBlank()
++                        ? "No description added."
++                        : task.getDescription()
++        );
++        description.getStyleClass().add("creative-task-description");
+         description.setWrapText(true);
+-        description.getStyleClass().add("task-description");
+ 
+-        Label deadline = new Label("📅 Deadline: " + task.getDeadline());
+-        deadline.getStyleClass().add("deadline-label");
++        long daysLeft = getDaysLeft(task.getDeadline());
++
++        Label deadline = new Label(createDeadlineText(task.getDeadline(), daysLeft));
++        deadline.getStyleClass().add(daysLeft < 0 ? "creative-deadline-overdue" : "creative-deadline-normal");
+ 
+         Button completeButton = new Button("Complete");
+-        completeButton.getStyleClass().add("success-button");
++        completeButton.getStyleClass().add("creative-success-button");
+         completeButton.setDisable(task.getStatus().equalsIgnoreCase("Completed"));
+         completeButton.setOnAction(e -> {
+             taskRepository.markCompleted(task.getId());
+@@ -257,58 +268,109 @@ public class DashboardView {
+         });
+ 
+         Button deleteButton = new Button("Delete");
+-        deleteButton.getStyleClass().add("danger-button");
++        deleteButton.getStyleClass().add("creative-small-danger-button");
+         deleteButton.setOnAction(e -> {
+             taskRepository.deleteTask(task.getId());
+             refreshDashboard();
+         });
+ 
+         HBox buttons = new HBox(10, completeButton, deleteButton);
++        buttons.setAlignment(Pos.CENTER_RIGHT);
+ 
+-        VBox card = new VBox(10, chips, title, description, deadline, buttons);
+-        card.getStyleClass().add("task-card");
++        VBox card = new VBox(12, chips, title, description, deadline, buttons);
++        card.setPadding(new Insets(18));
++        card.getStyleClass().add("creative-task-card");
+ 
+         return card;
+     }
+ 
++    private String createDeadlineText(String deadline, long daysLeft) {
++        if (daysLeft < 0) {
++            return "⚠ Overdue • " + deadline;
++        } else if (daysLeft == 0) {
++            return "🔥 Due today • " + deadline;
++        } else if (daysLeft == 1) {
++            return "⏰ Due tomorrow • " + deadline;
++        } else {
++            return "📅 Due in " + daysLeft + " days • " + deadline;
++        }
++    }
+     private void showAddTaskDialog() {
+         Dialog<ButtonType> dialog = new Dialog<>();
+-        dialog.setTitle("Add Study Mission");
++        dialog.setTitle("Add Study Session");
++
++        DialogPane dialogPane = dialog.getDialogPane();
++        dialogPane.getStyleClass().add("mission-dialog-pane");
++
++        URL cssFile = getClass().getResource("/style.css");
++        if (cssFile != null) {
++            dialogPane.getStylesheets().add(cssFile.toExternalForm());
++        }
++
++        Label icon = new Label("⏰");
++        icon.getStyleClass().add("mission-dialog-icon");
++
++        Label heading = new Label("Create a Study Mission");
++        heading.getStyleClass().add("mission-dialog-heading");
++
++        Label subtitle = new Label("Beat Procrastination");
++        subtitle.getStyleClass().add("mission-dialog-subtitle");
+ 
+         TextField titleField = new TextField();
+-        titleField.setPromptText("Task title");
++        titleField.setPromptText("Mission title");
++        titleField.getStyleClass().add("mission-dialog-field");
+ 
+         TextArea descriptionArea = new TextArea();
+-        descriptionArea.setPromptText("Task description");
++        descriptionArea.setPromptText("Short description");
+         descriptionArea.setPrefRowCount(4);
++        descriptionArea.getStyleClass().add("mission-dialog-area");
+ 
+         TextField subjectField = new TextField();
+         subjectField.setPromptText("Subject");
++        subjectField.getStyleClass().add("mission-dialog-field");
+ 
+         DatePicker deadlinePicker = new DatePicker(LocalDate.now().plusDays(1));
++        deadlinePicker.getStyleClass().add("mission-dialog-field");
+ 
+         ComboBox<String> priorityBox = new ComboBox<>();
+         priorityBox.getItems().addAll("Low", "Medium", "High");
+         priorityBox.setValue("Medium");
++        priorityBox.getStyleClass().add("mission-dialog-field");
++
++        VBox titleBox = createDialogInputBox("Mission Title", titleField);
++        VBox descriptionBox = createDialogInputBox("Description", descriptionArea);
++        VBox subjectBox = createDialogInputBox("Subject", subjectField);
++        VBox deadlineBox = createDialogInputBox("Deadline", deadlinePicker);
++        VBox priorityBoxWrapper = createDialogInputBox("Priority", priorityBox);
++
++        HBox datePriorityRow = new HBox(14, deadlineBox, priorityBoxWrapper);
++        datePriorityRow.setAlignment(Pos.CENTER);
+ 
+         VBox form = new VBox(
+-                10,
+-                new Label("Title"),
+-                titleField,
+-                new Label("Description"),
+-                descriptionArea,
+-                new Label("Subject"),
+-                subjectField,
+-                new Label("Deadline"),
+-                deadlinePicker,
+-                new Label("Priority"),
+-                priorityBox
++                16,
++                icon,
++                heading,
++                subtitle,
++                titleBox,
++                descriptionBox,
++                subjectBox,
++                datePriorityRow
+         );
+ 
+-        form.setPadding(new Insets(20));
++        form.setAlignment(Pos.CENTER);
++        form.setPadding(new Insets(28));
++        form.getStyleClass().add("mission-dialog-content");
+ 
+-        dialog.getDialogPane().setContent(form);
+-        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
++        dialogPane.setContent(form);
++        dialogPane.getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
++
++        Button okButton = (Button) dialogPane.lookupButton(ButtonType.OK);
++        okButton.setText("Create Study Session");
++        okButton.getStyleClass().add("mission-create-button");
++
++        Button cancelButton = (Button) dialogPane.lookupButton(ButtonType.CANCEL);
++        cancelButton.setText("Cancel");
++        cancelButton.getStyleClass().add("mission-cancel-button");
+ 
+         dialog.showAndWait().ifPresent(response -> {
+             if (response == ButtonType.OK) {
+@@ -343,38 +405,18 @@ public class DashboardView {
+         });
+     }
+ 
+-    private void updateSummary(List<Task> tasks) {
+-        int total = tasks.size();
+-        int completed = 0;
+-        int pending = 0;
+-        int dueThisWeek = 0;
+-
+-        for (Task task : tasks) {
+-            if (task.getStatus().equalsIgnoreCase("Completed")) {
+-                completed++;
+-            } else {
+-                pending++;
+-
+-                long daysLeft = getDaysLeft(task.getDeadline());
+-                if (daysLeft >= 0 && daysLeft <= 7) {
+-                    dueThisWeek++;
+-                }
+-            }
+-        }
++    private VBox createDialogInputBox(String labelText, Control input) {
++        Label label = new Label(labelText);
++        label.getStyleClass().add("mission-dialog-label");
+ 
+-        totalTasksLabel.setText(String.valueOf(total));
+-        pendingTasksLabel.setText(String.valueOf(pending));
+-        completedTasksLabel.setText(String.valueOf(completed));
++        VBox box = new VBox(7, label, input);
++        box.setAlignment(Pos.CENTER_LEFT);
++        box.setMaxWidth(420);
+ 
+-        if (dueThisWeek <= 2) {
+-            workloadLabel.setText("🟢 Balanced Week");
+-        } else if (dueThisWeek <= 5) {
+-            workloadLabel.setText("🟡 Busy Week");
+-        } else {
+-            workloadLabel.setText("🔴 High Workload");
+-        }
++        return box;
+     }
+ 
++
+     private long getDaysLeft(String deadline) {
+         try {
+             LocalDate date = LocalDate.parse(deadline);
+@@ -386,11 +428,11 @@ public class DashboardView {
+ 
+     private String getPriorityStyle(String priority) {
+         if (priority.equalsIgnoreCase("High")) {
+-            return "priority-high";
++            return "creative-priority-high";
+         } else if (priority.equalsIgnoreCase("Medium")) {
+-            return "priority-medium";
++            return "creative-priority-medium";
+         } else {
+-            return "priority-low";
++            return "creative-priority-low";
+         }
+     }
+ 
+diff --git a/src/main/java/de/buw/se/ProfileView.java b/src/main/java/de/buw/se/ProfileView.java
+index 420c908..aa22731 100644
+--- a/src/main/java/de/buw/se/ProfileView.java
++++ b/src/main/java/de/buw/se/ProfileView.java
+@@ -8,176 +8,479 @@ import javafx.scene.layout.*;
+ import javafx.stage.Stage;
+ 
+ import java.net.URL;
++import java.nio.file.Files;
++import java.nio.file.Path;
+ import java.util.List;
++import java.util.Optional;
+ 
+ public class ProfileView {
+ 
+     private final StudentRepository studentRepository = new StudentRepository();
+-    private final TaskRepository taskRepository = new TaskRepository();
+ 
+-    private ComboBox<Student> profileBox;
++    private static final Path ACTIVE_PROFILE_FILE =
++            Path.of(System.getProperty("user.home"), ".study-planner-active-profile.txt");
++
++    private String fullName = "";
++    private String university = "";
++    private String courseProgram = "";
++    private String semester = "";
++
+     private Label messageLabel;
+ 
+     public void show(Stage stage) {
+-        Label appTitle = new Label("Student Study Planner");
+-        appTitle.getStyleClass().add("app-title");
++        Optional<Student> activeStudent = getActiveStudent();
+ 
+-        Label subtitle = new Label("Create or select a student profile to continue");
+-        subtitle.getStyleClass().add("app-subtitle");
++        if (activeStudent.isPresent()) {
++            showWelcomeBackPage(stage, activeStudent.get());
++        } else {
++            showStartPage(stage);
++        }
++    }
+ 
+-        profileBox = new ComboBox<>();
+-        profileBox.setPromptText("Select existing profile");
+-        profileBox.setPrefWidth(320);
++    private void showStartPage(Stage stage) {
++        Label smallTitle = new Label("STUDENT STUDY PLANNER");
++        smallTitle.getStyleClass().add("setup-small-title");
+ 
+-        loadProfiles();
++        Label title = new Label("Welcome to your Study Planner");
++        title.getStyleClass().add("setup-main-title");
++        title.setWrapText(true);
+ 
+-        Button continueButton = new Button("Continue");
+-        continueButton.getStyleClass().add("primary-button");
++        Label subtitle = new Label("Let’s create a study space that feels personal, simple, and made just for you.");
++        subtitle.getStyleClass().add("setup-subtitle");
++        subtitle.setWrapText(true);
+ 
+-        Button deleteProfileButton = new Button("Delete Selected Profile");
+-        deleteProfileButton.getStyleClass().add("danger-button");
++        Label decoration = new Label("🧑‍🏫");
++        decoration.getStyleClass().add("setup-decoration");
+ 
+-        TextField nameField = new TextField();
+-        nameField.setPromptText("Full Name");
++        Button startButton = new Button("Start My Setup");
++        startButton.getStyleClass().add("setup-primary-button");
+ 
+-        TextField universityField = new TextField();
+-        universityField.setPromptText("University");
++        VBox card = new VBox(22, smallTitle, decoration, title, subtitle, startButton);
++        card.setAlignment(Pos.CENTER);
++        card.setPadding(new Insets(55));
++        card.getStyleClass().add("setup-welcome-card");
+ 
+-        TextField courseField = new TextField();
+-        courseField.setPromptText("Course Program");
++        StackPane root = new StackPane(card);
++        root.getStyleClass().add("setup-root");
+ 
+-        TextField semesterField = new TextField();
+-        semesterField.setPromptText("Semester");
++        startButton.setOnAction(e -> showQuestionPage(stage, 0));
+ 
+-        Button createProfileButton = new Button("Create New Profile");
+-        createProfileButton.getStyleClass().add("primary-button");
++        Scene scene = new Scene(root, 1000, 650);
++        addCss(scene);
+ 
+-        Button clearButton = new Button("Clear");
+-        clearButton.getStyleClass().add("secondary-button");
++        stage.setTitle("Welcome - Study Planner");
++        stage.setScene(scene);
++        stage.show();
++    }
+ 
+-        messageLabel = new Label();
+-        messageLabel.getStyleClass().add("message-label");
++    private void showQuestionPage(Stage stage, int step) {
++        String icon;
++        String question;
++        String hint;
++        String prompt;
++        String currentValue;
++
++        switch (step) {
++            case 0 -> {
++                icon = "👋";
++                question = "Hey, how do I call you?";
++                hint = "Your planner will use this name to welcome you.";
++                prompt = "Enter your name";
++                currentValue = fullName;
++            }
++            case 1 -> {
++                icon = "🏫";
++                question = "Where are you studying?";
++                hint = "Add your university or college name.";
++                prompt = "Enter university";
++                currentValue = university;
++            }
++            case 2 -> {
++                icon = "🎓";
++                question = "What are you studying?";
++                hint = "Add your course, degree, or program.";
++                prompt = "Enter course / program";
++                currentValue = courseProgram;
++            }
++            case 3 -> {
++                icon = "📅";
++                question = "Which semester are you in?";
++                hint = "This helps personalize your study dashboard.";
++                prompt = "Enter semester";
++                currentValue = semester;
++            }
++            default -> {
++                showReviewPage(stage);
++                return;
++            }
++        }
+ 
+-        continueButton.setOnAction(e -> continueWithSelectedProfile(stage));
++        Label progressLabel = new Label("Step " + (step + 1) + " of 4");
++        progressLabel.getStyleClass().add("setup-progress");
+ 
+-        deleteProfileButton.setOnAction(e -> deleteSelectedProfile());
++        Label iconLabel = new Label(icon);
++        iconLabel.getStyleClass().add("setup-question-icon");
+ 
+-        createProfileButton.setOnAction(e -> {
+-            String name = nameField.getText().trim();
+-            String university = universityField.getText().trim();
+-            String course = courseField.getText().trim();
+-            String semester = semesterField.getText().trim();
++        Label questionLabel = new Label(question);
++        questionLabel.getStyleClass().add("setup-question-title");
++        questionLabel.setWrapText(true);
+ 
+-            if (name.isBlank() || university.isBlank() || course.isBlank() || semester.isBlank()) {
+-                showMessage("Please fill all profile details.");
+-                return;
+-            }
++        Label hintLabel = new Label(hint);
++        hintLabel.getStyleClass().add("setup-question-hint");
++        hintLabel.setWrapText(true);
++
++        TextField inputField = new TextField();
++        inputField.setPromptText(prompt);
++        inputField.setText(currentValue);
++        inputField.getStyleClass().add("setup-input");
++        inputField.setMaxWidth(360);
++
++        Button backButton = new Button(step == 0 ? "Back to Welcome" : "Back");
++        backButton.getStyleClass().add("setup-secondary-button");
+ 
+-            Student newStudent = new Student(0, name, university, course, semester);
+-            int studentId = studentRepository.createStudent(newStudent);
++        Button nextButton = new Button(step == 3 ? "Review My Profile" : "Next");
++        nextButton.getStyleClass().add("setup-primary-button");
+ 
+-            if (studentId != -1) {
++        HBox buttonRow = new HBox(14, backButton, nextButton);
++        buttonRow.setAlignment(Pos.CENTER);
+ 
+-                Student savedStudent = new Student(studentId, name, university, course, semester);
++        messageLabel = new Label();
++        messageLabel.getStyleClass().add("setup-message");
++
++        VBox card = new VBox(
++                18,
++                progressLabel,
++                iconLabel,
++                questionLabel,
++                hintLabel,
++                inputField,
++                buttonRow,
++                messageLabel
++        );
+ 
+-                showMessage("Profile created successfully.");
++        card.setAlignment(Pos.CENTER);
++        card.setPadding(new Insets(48));
++        card.getStyleClass().add("setup-question-card");
+ 
+-                DashboardView dashboardView = new DashboardView(savedStudent);
+-                dashboardView.show(stage);
++        StackPane root = new StackPane(card);
++        root.getStyleClass().add("setup-root");
++
++        backButton.setOnAction(e -> {
++            if (step == 0) {
++                showStartPage(stage);
+             } else {
+-                showMessage("Could not create profile.");
++                showQuestionPage(stage, step - 1);
+             }
+         });
+ 
+-        clearButton.setOnAction(e -> {
+-            nameField.clear();
+-            universityField.clear();
+-            courseField.clear();
+-            semesterField.clear();
+-            showMessage("");
++        nextButton.setOnAction(e -> {
++            String value = inputField.getText().trim();
++
++            if (step == 0 && value.isBlank()) {
++                showMessage("Please enter your name.");
++                return;
++            }
++
++            saveStepValue(step, value);
++            showQuestionPage(stage, step + 1);
+         });
+ 
+-        VBox existingProfileCard = new VBox(
+-                12,
+-                new Label("Existing Profile"),
+-                profileBox,
+-                continueButton,
+-                deleteProfileButton
++        Scene scene = new Scene(root, 1000, 650);
++        addCss(scene);
++
++        stage.setTitle("Create Profile - Study Planner");
++        stage.setScene(scene);
++        stage.show();
++
++        inputField.requestFocus();
++    }
++
++    private void showReviewPage(Stage stage) {
++        String displayUniversity = university.isBlank() ? "Not added" : university;
++        String displayCourse = courseProgram.isBlank() ? "Not added" : courseProgram;
++        String displaySemester = semester.isBlank() ? "Not added" : semester;
++
++        Label iconLabel = new Label("✨");
++        iconLabel.getStyleClass().add("setup-question-icon");
++
++        Label title = new Label("Your study space is almost ready");
++        title.getStyleClass().add("setup-question-title");
++        title.setWrapText(true);
++
++        Label subtitle = new Label("Check your profile details before opening your dashboard.");
++        subtitle.getStyleClass().add("setup-question-hint");
++        subtitle.setWrapText(true);
++
++        VBox profilePreview = new VBox(
++                10,
++                createPreviewRow("Name", fullName),
++                createPreviewRow("University", displayUniversity),
++                createPreviewRow("Course", displayCourse),
++                createPreviewRow("Semester", displaySemester)
+         );
+-        existingProfileCard.getStyleClass().add("profile-card");
+-
+-        VBox newProfileCard = new VBox(
+-                12,
+-                new Label("Create New Profile"),
+-                nameField,
+-                universityField,
+-                courseField,
+-                semesterField,
+-                new HBox(10, createProfileButton, clearButton)
++
++        profilePreview.getStyleClass().add("setup-preview-box");
++        profilePreview.setMaxWidth(390);
++
++        Button editButton = new Button("Edit");
++        editButton.getStyleClass().add("setup-secondary-button");
++
++        Button createButton = new Button("Create My Study Space");
++        createButton.getStyleClass().add("setup-primary-button");
++
++        HBox buttonRow = new HBox(14, editButton, createButton);
++        buttonRow.setAlignment(Pos.CENTER);
++
++        messageLabel = new Label();
++        messageLabel.getStyleClass().add("setup-message");
++
++        VBox card = new VBox(
++                18,
++                iconLabel,
++                title,
++                subtitle,
++                profilePreview,
++                buttonRow,
++                messageLabel
+         );
+-        newProfileCard.getStyleClass().add("profile-card");
+ 
+-        HBox cards = new HBox(25, existingProfileCard, newProfileCard);
+-        cards.setAlignment(Pos.CENTER);
++        card.setAlignment(Pos.CENTER);
++        card.setPadding(new Insets(48));
++        card.getStyleClass().add("setup-question-card");
+ 
+-        VBox root = new VBox(20, appTitle, subtitle, cards, messageLabel);
+-        root.setAlignment(Pos.CENTER);
+-        root.setPadding(new Insets(40));
+-        root.getStyleClass().add("profile-root");
++        StackPane root = new StackPane(card);
++        root.getStyleClass().add("setup-root");
+ 
+-        Scene scene = new Scene(root, 950, 620);
++        editButton.setOnAction(e -> showQuestionPage(stage, 0));
+ 
+-        URL cssFile = getClass().getResource("/style.css");
+-        if (cssFile != null) {
+-            scene.getStylesheets().add(cssFile.toExternalForm());
+-        }
++        createButton.setOnAction(e -> createProfileAndOpenDashboard(stage));
++
++        Scene scene = new Scene(root, 1000, 650);
++        addCss(scene);
+ 
+-        stage.setTitle("Student Profile - Study Planner");
++        stage.setTitle("Confirm Profile - Study Planner");
+         stage.setScene(scene);
+         stage.show();
+     }
+ 
+-    private void continueWithSelectedProfile(Stage stage) {
+-        Student selectedStudent = profileBox.getValue();
++    private HBox createPreviewRow(String label, String value) {
++        Label labelText = new Label(label + ":");
++        labelText.getStyleClass().add("setup-preview-label");
++
++        Label valueText = new Label(value);
++        valueText.getStyleClass().add("setup-preview-value");
++        valueText.setWrapText(true);
++
++        HBox row = new HBox(10, labelText, valueText);
++        row.setAlignment(Pos.CENTER_LEFT);
+ 
+-        if (selectedStudent == null) {
+-            showMessage("Please select a profile first.");
++        return row;
++    }
++
++    private void createProfileAndOpenDashboard(Stage stage) {
++        if (fullName.isBlank()) {
++            showMessage("Please enter your name.");
+             return;
+         }
+ 
++        String finalUniversity = university.isBlank() ? "My University" : university;
++        String finalCourse = courseProgram.isBlank() ? "My Course" : courseProgram;
++        String finalSemester = semester.isBlank() ? "1" : semester;
+ 
+-        DashboardView dashboardView = new DashboardView(selectedStudent);
+-        dashboardView.show(stage);
+-    }
++        /*
++         * This removes old sample profiles from the cloned database.
++         * After creating your profile, only your profile remains.
++         */
++        deleteAllExistingProfiles();
+ 
+-    private void deleteSelectedProfile() {
+-        Student selectedStudent = profileBox.getValue();
++        Student newStudent = new Student(0, fullName, finalUniversity, finalCourse, finalSemester);
++        int studentId = studentRepository.createStudent(newStudent);
+ 
+-        if (selectedStudent == null) {
+-            showMessage("Please select a profile to delete.");
++        if (studentId == -1) {
++            showMessage("Could not create your profile. Please try again.");
+             return;
+         }
+ 
+-        Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION);
+-        confirmation.setTitle("Delete Profile");
+-        confirmation.setHeaderText("Delete profile: " + selectedStudent.getFullName());
+-        confirmation.setContentText("This will delete the profile and all tasks belonging to this student.");
++        saveActiveProfileId(studentId);
+ 
+-        confirmation.showAndWait().ifPresent(response -> {
+-            if (response == ButtonType.OK) {
+-                studentRepository.deleteStudent(selectedStudent.getId());
+-                loadProfiles();
+-                showMessage("Profile deleted successfully.");
+-            }
++        Student savedStudent = new Student(
++                studentId,
++                fullName,
++                finalUniversity,
++                finalCourse,
++                finalSemester
++        );
++
++        DashboardView dashboardView = new DashboardView(savedStudent);
++        dashboardView.show(stage);
++    }
++
++    private void showWelcomeBackPage(Stage stage, Student student) {
++        Label smallTitle = new Label("WELCOME BACK!");
++        smallTitle.getStyleClass().add("setup-small-title");
++
++        Label iconLabel = new Label("🧑‍🎓");
++        iconLabel.getStyleClass().add("setup-question-icon");
++
++        Label title = new Label("Hi, " + student.getFullName());
++        title.getStyleClass().add("setup-main-title");
++        title.setWrapText(true);
++
++        Label subtitle = new Label("  Let's keep the momentum going");
++        subtitle.setAlignment(Pos.CENTER);
++        subtitle.setMaxWidth(Double.MAX_VALUE);
++        subtitle.getStyleClass().add("setup-subtitle");
++        subtitle.setWrapText(true);
++
++        Button openButton = new Button("Open My Dashboard");
++        openButton.getStyleClass().add("setup-primary-button");
++
++        Button resetButton = new Button("Create New Profile");
++        resetButton.getStyleClass().add("setup-secondary-button");
++
++        messageLabel = new Label();
++        messageLabel.getStyleClass().add("setup-message");
++
++        VBox card = new VBox(
++                20,
++                smallTitle,
++                iconLabel,
++                title,
++                subtitle,
++                openButton,
++                resetButton,
++                messageLabel
++        );
++
++        card.setAlignment(Pos.CENTER);
++        card.setPadding(new Insets(55));
++        card.getStyleClass().add("setup-welcome-card");
++
++        StackPane root = new StackPane(card);
++        root.getStyleClass().add("setup-root");
++
++        openButton.setOnAction(e -> {
++            DashboardView dashboardView = new DashboardView(student);
++            dashboardView.show(stage);
+         });
++
++        resetButton.setOnAction(e -> showReplaceProfileDialog(stage));
++
++        Scene scene = new Scene(root, 1000, 650);
++        addCss(scene);
++
++        stage.setTitle("Welcome Back - Study Planner");
++        stage.setScene(scene);
++        stage.show();
++    }
++
++    private void saveStepValue(int step, String value) {
++        switch (step) {
++            case 0 -> fullName = value;
++            case 1 -> university = value;
++            case 2 -> courseProgram = value;
++            case 3 -> semester = value;
++            default -> {
++            }
++        }
+     }
+ 
+-    private void loadProfiles() {
++    private Optional<Student> getActiveStudent() {
++        try {
++            if (!Files.exists(ACTIVE_PROFILE_FILE)) {
++                return Optional.empty();
++            }
++
++            String idText = Files.readString(ACTIVE_PROFILE_FILE).trim();
++            int activeId = Integer.parseInt(idText);
++
++            List<Student> students = studentRepository.getAllStudents();
++
++            return students.stream()
++                    .filter(student -> student.getId() == activeId)
++                    .findFirst();
++
++        } catch (Exception e) {
++            return Optional.empty();
++        }
++    }
++
++    private void saveActiveProfileId(int studentId) {
++        try {
++            Files.writeString(ACTIVE_PROFILE_FILE, String.valueOf(studentId));
++        } catch (Exception e) {
++            showMessage("Profile created, but the app could not remember it.");
++        }
++    }
++
++    private void deleteAllExistingProfiles() {
+         List<Student> students = studentRepository.getAllStudents();
+ 
+-        if (profileBox != null) {
+-            profileBox.getItems().clear();
+-            profileBox.getItems().addAll(students);
++        for (Student student : students) {
++            studentRepository.deleteStudent(student.getId());
++        }
++
++        try {
++            Files.deleteIfExists(ACTIVE_PROFILE_FILE);
++        } catch (Exception ignored) {
++        }
++    }
++
++    private void clearProfileData() {
++        fullName = "";
++        university = "";
++        courseProgram = "";
++        semester = "";
++    }
++    private void showReplaceProfileDialog(Stage stage) {
++        Dialog<ButtonType> dialog = new Dialog<>();
++        dialog.setTitle("Create New Profile");
++
++        DialogPane dialogPane = dialog.getDialogPane();
++        dialogPane.getStyleClass().add("replace-dialog-pane");
++
++        URL cssFile = getClass().getResource("/style.css");
++        if (cssFile != null) {
++            dialogPane.getStylesheets().add(cssFile.toExternalForm());
++        }
++
++
++
++        Label title = new Label("Replace your profile?");
++        title.getStyleClass().add("replace-dialog-title");
++
++        Label message = new Label("Your current profile will be deleted. You can then create a new study profile.");
++        message.getStyleClass().add("replace-dialog-message");
++        message.setWrapText(true);
++        message.setMaxWidth(360);
++
++        VBox content = new VBox(22,  title, message);
++        content.setAlignment(Pos.CENTER);
++        content.setPadding(new Insets(34, 38, 20, 38));
++
++        dialogPane.setContent(content);
++        dialogPane.getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
++
++        Button okButton = (Button) dialogPane.lookupButton(ButtonType.OK);
++        okButton.setText("Yes, Create New");
++        okButton.getStyleClass().add("replace-confirm-button");
++
++        Button cancelButton = (Button) dialogPane.lookupButton(ButtonType.CANCEL);
++        cancelButton.setText("Keep Profile");
++        cancelButton.getStyleClass().add("replace-cancel-button");
++
++        dialog.showAndWait().ifPresent(response -> {
++            if (response == ButtonType.OK) {
++                deleteAllExistingProfiles();
++                clearProfileData();
++                showStartPage(stage);
++            }
++        });
++    }
++    private void addCss(Scene scene) {
++        URL cssFile = getClass().getResource("/style.css");
++        if (cssFile != null) {
++            scene.getStylesheets().add(cssFile.toExternalForm());
+         }
+     }
+ 
+diff --git a/src/main/resources/style.css b/src/main/resources/style.css
+index 4f94505..d470b0c 100644
+--- a/src/main/resources/style.css
++++ b/src/main/resources/style.css
+@@ -1,248 +1,633 @@
+-.profile-root {
+-    -fx-background-color: linear-gradient(to bottom right, #eef2ff, #dbeafe);
++.setup-root {
++    -fx-background-color:
++            radial-gradient(center 20% 15%, radius 45%, rgba(96, 165, 250, 0.35), transparent),
++            radial-gradient(center 85% 80%, radius 45%, rgba(168, 85, 247, 0.38), transparent),
++            linear-gradient(to bottom right, #020617, #0f172a, #1e1b4b);
+ }
+ 
+-.app-title {
+-    -fx-font-size: 34px;
+-    -fx-font-weight: bold;
++.setup-welcome-card {
++    -fx-background-color: rgba(255, 255, 255, 0.13);
++    -fx-background-radius: 38px;
++    -fx-border-radius: 38px;
++    -fx-border-color: rgba(255, 255, 255, 0.30);
++    -fx-border-width: 1.5px;
++    -fx-min-width: 580px;
++    -fx-max-width: 580px;
++    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.35), 32, 0.3, 0, 14);
++}
++
++.setup-small-title {
++    -fx-font-size: 13px;
++    -fx-font-weight: 900;
++    -fx-text-fill: #93c5fd;
++}
++
++.setup-decoration {
++    -fx-font-size: 30px;
++    -fx-text-fill: white;
++}
++
++.setup-main-title {
++    -fx-font-size: 46px;
++    -fx-font-weight: 900;
++    -fx-text-fill: white;
++    -fx-text-alignment: center;
++}
++
++.setup-subtitle {
++    -fx-font-size: 17px;
++    -fx-text-fill: #dbeafe;
++    -fx-text-alignment: center;
++    -fx-line-spacing: 5px;
++    -fx-max-width: 470px;
++}
++
++.setup-question-card {
++    -fx-background-color: rgba(255, 255, 255, 0.96);
++    -fx-background-radius: 36px;
++    -fx-border-radius: 36px;
++    -fx-min-width: 540px;
++    -fx-max-width: 540px;
++    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.35), 32, 0.3, 0, 14);
++}
++
++.setup-progress {
++    -fx-font-size: 13px;
++    -fx-font-weight: 900;
++    -fx-text-fill: #2563eb;
++}
++.setup-question-icon {
++    -fx-font-size: 56px;
++
++    -fx-background-color: rgba(255, 255, 255, 0.16);
++    -fx-background-radius: 999px;
++    -fx-border-radius: 999px;
++    -fx-border-color: rgba(255, 255, 255, 0.35);
++    -fx-border-width: 1.5px;
++    -fx-padding: 18px 24px;
++}
++
++.setup-question-title {
++    -fx-font-size: 36px;
++    -fx-font-weight: 900;
+     -fx-text-fill: #0f172a;
++    -fx-text-alignment: center;
++    -fx-max-width: 440px;
+ }
+ 
+-.app-subtitle {
++.setup-question-hint {
+     -fx-font-size: 15px;
+     -fx-text-fill: #475569;
++    -fx-text-alignment: center;
++    -fx-line-spacing: 4px;
++    -fx-max-width: 410px;
+ }
+ 
+-.profile-card {
+-    -fx-background-color: white;
+-    -fx-background-radius: 20;
+-    -fx-padding: 25;
+-    -fx-pref-width: 360;
+-    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.18), 18, 0, 0, 6);
++.setup-input {
++    -fx-background-color: #f8fafc;
++    -fx-background-radius: 999px;
++    -fx-border-radius: 999px;
++    -fx-border-color: #cbd5e1;
++    -fx-border-width: 1.5px;
++    -fx-padding: 15px 22px;
++    -fx-font-size: 15px;
++    -fx-text-fill: #0f172a;
++    -fx-prompt-text-fill: #94a3b8;
+ }
+ 
+-.profile-card .label {
+-    -fx-font-size: 18px;
+-    -fx-font-weight: bold;
+-    -fx-text-fill: #1e293b;
++.setup-input:focused {
++    -fx-background-color: white;
++    -fx-border-color: #2563eb;
++    -fx-border-width: 2px;
+ }
+ 
+-.text-field, .combo-box {
+-    -fx-background-radius: 10;
+-    -fx-border-radius: 10;
+-    -fx-border-color: #cbd5e1;
+-    -fx-padding: 8;
++.setup-primary-button {
++    -fx-background-color: linear-gradient(to right, #2563eb, #06b6d4);
++    -fx-text-fill: white;
++    -fx-font-size: 15px;
++    -fx-font-weight: 900;
++    -fx-background-radius: 999px;
++    -fx-padding: 14px 32px;
++    -fx-cursor: hand;
+ }
+ 
+-.primary-button {
+-    -fx-background-color: #2563eb;
+-    -fx-text-fill: white;
+-    -fx-font-weight: bold;
+-    -fx-background-radius: 10;
+-    -fx-padding: 10 18;
++.setup-primary-button:hover {
++    -fx-background-color: linear-gradient(to right, #1d4ed8, #0891b2);
+ }
+ 
+-.secondary-button {
++.setup-secondary-button {
+     -fx-background-color: #e2e8f0;
+     -fx-text-fill: #0f172a;
+-    -fx-font-weight: bold;
+-    -fx-background-radius: 10;
+-    -fx-padding: 10 18;
++    -fx-font-size: 14px;
++    -fx-font-weight: 800;
++    -fx-background-radius: 999px;
++    -fx-padding: 13px 28px;
++    -fx-cursor: hand;
+ }
+ 
+-.danger-button {
+-    -fx-background-color: #dc2626;
+-    -fx-text-fill: white;
+-    -fx-font-weight: bold;
+-    -fx-background-radius: 10;
+-    -fx-padding: 10 18;
++.setup-secondary-button:hover {
++    -fx-background-color: #cbd5e1;
+ }
+ 
+-.message-label {
++.setup-message {
+     -fx-font-size: 14px;
++    -fx-font-weight: 700;
+     -fx-text-fill: #dc2626;
+-    -fx-font-weight: bold;
+ }
+-/* DASHBOARD DESIGN */
+ 
+-.dashboard-root {
+-    -fx-background-color: #eef2ff;
++.setup-preview-box {
++    -fx-background-color: #f8fafc;
++    -fx-background-radius: 22px;
++    -fx-border-radius: 22px;
++    -fx-border-color: #cbd5e1;
++    -fx-border-width: 1.3px;
++    -fx-padding: 20px;
+ }
+ 
+-.dashboard-header {
+-    -fx-background-color: white;
+-    -fx-effect: dropshadow(gaussian, rgba(15,23,42,0.14), 14, 0, 0, 4);
++.setup-preview-label {
++    -fx-font-size: 14px;
++    -fx-font-weight: 900;
++    -fx-text-fill: #2563eb;
++    -fx-min-width: 90px;
+ }
+ 
+-.dashboard-title {
+-    -fx-font-size: 28px;
+-    -fx-font-weight: bold;
++.setup-preview-value {
++    -fx-font-size: 14px;
++    -fx-font-weight: 700;
+     -fx-text-fill: #0f172a;
+ }
+ 
+-.dashboard-subtitle {
++.creative-dashboard-root {
++    -fx-background-color:
++            radial-gradient(center 15% 10%, radius 45%, rgba(59, 130, 246, 0.35), transparent),
++            radial-gradient(center 90% 85%, radius 45%, rgba(168, 85, 247, 0.34), transparent),
++            linear-gradient(to bottom right, #020617, #0f172a, #1e1b4b);
++}
++
++.creative-dashboard-header {
++    -fx-background-color: rgba(255, 255, 255, 0.08);
++    -fx-border-color: rgba(255, 255, 255, 0.12);
++    -fx-border-width: 0 0 1px 0;
++}
++
++.creative-dashboard-greeting {
++    -fx-font-size: 32px;
++    -fx-font-weight: 900;
++    -fx-text-fill: white;
++}
++
++.creative-dashboard-subtitle,
++.creative-section-subtitle {
+     -fx-font-size: 14px;
+-    -fx-text-fill: #64748b;
++    -fx-text-fill: #c7d2fe;
+ }
+ 
+-.dashboard-side-panel {
+-    -fx-background-color: linear-gradient(to bottom, #0f172a, #1e293b);
++.creative-left-panel,
++.creative-right-panel,
++.creative-center-panel {
++    -fx-background-color: rgba(255, 255, 255, 0.10);
++    -fx-background-radius: 28px;
++    -fx-border-radius: 28px;
++    -fx-border-color: rgba(255, 255, 255, 0.22);
++    -fx-border-width: 1.2px;
+ }
+ 
+-.dashboard-right-panel {
+-    -fx-background-color: linear-gradient(to bottom, #1e1b4b, #312e81);
++.creative-left-panel {
++    -fx-background-color: rgba(255, 255, 255, 0.13);
++    -fx-margin: 20px;
+ }
+ 
+-.side-heading {
+-    -fx-font-size: 21px;
+-    -fx-font-weight: bold;
+-    -fx-text-fill: white;
++.creative-center-panel {
++    -fx-background-color: rgba(255, 255, 255, 0.08);
+ }
+ 
+-.profile-avatar {
+-    -fx-font-size: 52px;
++.creative-avatar {
++    -fx-font-size: 54px;
++    -fx-background-color: rgba(255, 255, 255, 0.16);
++    -fx-background-radius: 999px;
++    -fx-border-radius: 999px;
++    -fx-border-color: rgba(255, 255, 255, 0.30);
++    -fx-border-width: 1.3px;
++    -fx-padding: 18px 24px;
+ }
+ 
+-.profile-name {
+-    -fx-font-size: 22px;
+-    -fx-font-weight: bold;
++.creative-profile-name {
++    -fx-font-size: 24px;
++    -fx-font-weight: 900;
+     -fx-text-fill: white;
++    -fx-text-alignment: center;
+ }
+ 
+-.profile-info {
+-    -fx-text-fill: #dbeafe;
+-    -fx-font-size: 14px;
+-    -fx-background-color: rgba(255,255,255,0.10);
+-    -fx-background-radius: 14;
+-    -fx-padding: 12;
++.creative-profile-role {
++    -fx-font-size: 13px;
++    -fx-text-fill: #bfdbfe;
++    -fx-font-weight: 700;
+ }
+ 
+-.section-title {
+-    -fx-font-size: 25px;
+-    -fx-font-weight: bold;
+-    -fx-text-fill: #111827;
++.creative-profile-info-card,
++.creative-summary-card,
++.creative-stat-card,
++.creative-tip-card {
++    -fx-background-color: rgba(255, 255, 255, 0.13);
++    -fx-background-radius: 20px;
++    -fx-border-radius: 20px;
++    -fx-border-color: rgba(255, 255, 255, 0.18);
++    -fx-border-width: 1px;
+ }
+ 
+-.section-subtitle {
++.creative-info-icon {
++    -fx-font-size: 24px;
++}
++
++.creative-info-title {
++    -fx-font-size: 12px;
++    -fx-text-fill: #93c5fd;
++    -fx-font-weight: 900;
++}
++
++.creative-info-value {
+     -fx-font-size: 14px;
+-    -fx-text-fill: #64748b;
++    -fx-text-fill: white;
++    -fx-font-weight: 700;
+ }
+ 
+-.task-scroll {
++.creative-section-title {
++    -fx-font-size: 24px;
++    -fx-font-weight: 900;
++    -fx-text-fill: white;
++}
++
++.creative-task-scroll {
+     -fx-background-color: transparent;
+     -fx-background: transparent;
++    -fx-border-color: transparent;
++}
++
++.creative-task-scroll > .viewport {
++    -fx-background-color: transparent;
+ }
+ 
+-.task-card {
+-    -fx-background-color: linear-gradient(to bottom right, #ffffff, #e0f2fe);
+-    -fx-background-radius: 22;
+-    -fx-padding: 18;
+-    -fx-effect: dropshadow(gaussian, rgba(15,23,42,0.16), 16, 0, 0, 6);
+-    -fx-border-color: rgba(37,99,235,0.18);
+-    -fx-border-radius: 22;
++.creative-task-card {
++    -fx-background-color: rgba(255, 255, 255, 0.94);
++    -fx-background-radius: 24px;
++    -fx-border-radius: 24px;
++    -fx-border-color: rgba(255, 255, 255, 0.55);
++    -fx-border-width: 1px;
++    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.18), 18, 0.25, 0, 8);
+ }
+ 
+-.task-title {
+-    -fx-font-size: 19px;
+-    -fx-font-weight: bold;
++.creative-task-title {
++    -fx-font-size: 20px;
++    -fx-font-weight: 900;
+     -fx-text-fill: #0f172a;
+ }
+ 
+-.task-description {
++.creative-task-description {
+     -fx-font-size: 14px;
+     -fx-text-fill: #475569;
++    -fx-line-spacing: 4px;
+ }
+ 
+-.deadline-label {
+-    -fx-font-weight: bold;
+-    -fx-text-fill: #334155;
++.creative-subject-chip,
++.creative-priority-low,
++.creative-priority-medium,
++.creative-priority-high,
++.creative-status-pending,
++.creative-status-completed {
++    -fx-background-radius: 999px;
++    -fx-padding: 6px 12px;
++    -fx-font-size: 12px;
++    -fx-font-weight: 900;
+ }
+ 
+-.subject-chip {
++.creative-subject-chip {
+     -fx-background-color: #dbeafe;
+     -fx-text-fill: #1d4ed8;
+-    -fx-font-weight: bold;
+-    -fx-background-radius: 30;
+-    -fx-padding: 6 12;
+ }
+ 
+-.priority-high {
+-    -fx-background-color: #fee2e2;
+-    -fx-text-fill: #991b1b;
+-    -fx-font-weight: bold;
+-    -fx-background-radius: 30;
+-    -fx-padding: 6 12;
++.creative-priority-low {
++    -fx-background-color: #dcfce7;
++    -fx-text-fill: #166534;
+ }
+ 
+-.priority-medium {
++.creative-priority-medium {
+     -fx-background-color: #fef3c7;
+     -fx-text-fill: #92400e;
+-    -fx-font-weight: bold;
+-    -fx-background-radius: 30;
+-    -fx-padding: 6 12;
+ }
+ 
+-.priority-low {
++.creative-priority-high {
++    -fx-background-color: #fee2e2;
++    -fx-text-fill: #b91c1c;
++}
++
++.creative-status-pending {
++    -fx-background-color: #e0e7ff;
++    -fx-text-fill: #3730a3;
++}
++
++.creative-status-completed {
+     -fx-background-color: #dcfce7;
+     -fx-text-fill: #166534;
+-    -fx-font-weight: bold;
+-    -fx-background-radius: 30;
+-    -fx-padding: 6 12;
+ }
+ 
+-.status-pending {
+-    -fx-background-color: #f1f5f9;
+-    -fx-text-fill: #334155;
+-    -fx-font-weight: bold;
+-    -fx-background-radius: 30;
+-    -fx-padding: 6 12;
++.creative-deadline-normal {
++    -fx-font-size: 13px;
++    -fx-font-weight: 800;
++    -fx-text-fill: #2563eb;
+ }
+ 
+-.status-completed {
+-    -fx-background-color: #bbf7d0;
+-    -fx-text-fill: #166534;
+-    -fx-font-weight: bold;
+-    -fx-background-radius: 30;
+-    -fx-padding: 6 12;
++.creative-deadline-overdue {
++    -fx-font-size: 13px;
++    -fx-font-weight: 900;
++    -fx-text-fill: #dc2626;
+ }
+ 
+-.summary-card {
+-    -fx-background-color: rgba(255,255,255,0.14);
+-    -fx-background-radius: 18;
+-    -fx-padding: 16;
++.creative-primary-button {
++    -fx-background-color: linear-gradient(to right, #2563eb, #06b6d4);
++    -fx-text-fill: white;
++    -fx-font-size: 14px;
++    -fx-font-weight: 900;
++    -fx-background-radius: 999px;
++    -fx-padding: 12px 24px;
++    -fx-cursor: hand;
++}
++
++.creative-primary-button:hover {
++    -fx-background-color: linear-gradient(to right, #1d4ed8, #0891b2);
+ }
+ 
+-.summary-title {
+-    -fx-text-fill: #cbd5e1;
++.creative-soft-button {
++    -fx-background-color: rgba(255, 255, 255, 0.18);
++    -fx-text-fill: white;
+     -fx-font-size: 14px;
+-    -fx-font-weight: bold;
++    -fx-font-weight: 900;
++    -fx-background-radius: 999px;
++    -fx-padding: 12px 22px;
++    -fx-cursor: hand;
+ }
+ 
+-.summary-number {
++.creative-soft-button:hover {
++    -fx-background-color: rgba(255, 255, 255, 0.28);
++}
++
++.creative-danger-button,
++.creative-small-danger-button {
++    -fx-background-color: linear-gradient(to right, #ef4444, #f97316);
+     -fx-text-fill: white;
+-    -fx-font-size: 30px;
+-    -fx-font-weight: bold;
++    -fx-font-weight: 900;
++    -fx-background-radius: 999px;
++    -fx-padding: 10px 18px;
++    -fx-cursor: hand;
+ }
+ 
+-.workload-label {
++.creative-small-danger-button {
++    -fx-font-size: 12px;
++}
++
++.creative-success-button {
++    -fx-background-color: linear-gradient(to right, #22c55e, #14b8a6);
+     -fx-text-fill: white;
+-    -fx-font-size: 17px;
+-    -fx-font-weight: bold;
++    -fx-font-weight: 900;
++    -fx-background-radius: 999px;
++    -fx-padding: 10px 18px;
++    -fx-cursor: hand;
+ }
+ 
+-.empty-state {
+-    -fx-background-color: white;
+-    -fx-background-radius: 22;
+-    -fx-effect: dropshadow(gaussian, rgba(15,23,42,0.12), 14, 0, 0, 5);
++.creative-success-button:disabled {
++    -fx-opacity: 0.45;
++}
++
++.creative-stat-card {
++    -fx-min-width: 78px;
+ }
+ 
+-.empty-title {
++.creative-stat-icon {
+     -fx-font-size: 22px;
+-    -fx-font-weight: bold;
++}
++
++.creative-stat-number {
++    -fx-font-size: 26px;
++    -fx-font-weight: 900;
++    -fx-text-fill: white;
++}
++
++.creative-stat-title,
++.creative-summary-title {
++    -fx-font-size: 12px;
++    -fx-font-weight: 900;
++    -fx-text-fill: #bfdbfe;
++}
++
++.creative-progress-bar {
++    -fx-accent: #06b6d4;
++}
++
++.creative-progress-text,
++.creative-workload-label,
++.creative-tip-text {
++    -fx-font-size: 14px;
++    -fx-font-weight: 700;
++    -fx-text-fill: white;
++}
++
++.creative-empty-state {
++    -fx-background-color: rgba(255, 255, 255, 0.92);
++    -fx-background-radius: 28px;
++    -fx-border-radius: 28px;
++    -fx-border-color: rgba(255, 255, 255, 0.45);
++    -fx-border-width: 1px;
++}
++
++.creative-empty-icon {
++    -fx-font-size: 62px;
++}
++
++.creative-empty-title {
++    -fx-font-size: 24px;
++    -fx-font-weight: 900;
++    -fx-text-fill: #0f172a;
++}
++
++.creative-empty-text {
++    -fx-font-size: 15px;
++    -fx-text-fill: #475569;
++    -fx-text-alignment: center;
++    -fx-max-width: 420px;
++}
++
++.creative-dialog-title {
++    -fx-font-size: 22px;
++    -fx-font-weight: 900;
+     -fx-text-fill: #0f172a;
+ }
+ 
+-.empty-text {
++.creative-dialog-input {
++    -fx-background-radius: 14px;
++    -fx-border-radius: 14px;
++    -fx-padding: 10px 14px;
++}
++.mission-dialog-pane {
++    -fx-background-color: linear-gradient(to bottom right, #111827, #312e81);
++}
++
++.mission-dialog-pane > .button-bar > .container {
++    -fx-background-color: transparent;
++    -fx-padding: 0 28px 24px 28px;
++}
++
++.mission-dialog-content {
++    -fx-background-color: rgba(255, 255, 255, 0.12);
++    -fx-background-radius: 28px;
++    -fx-border-radius: 28px;
++    -fx-border-color: rgba(255, 255, 255, 0.28);
++    -fx-border-width: 1.4px;
++}
++
++.mission-dialog-icon {
++    -fx-font-size: 42px;
++    -fx-background-color: rgba(255, 255, 255, 0.18);
++    -fx-background-radius: 999px;
++    -fx-border-radius: 999px;
++    -fx-border-color: rgba(255, 255, 255, 0.35);
++    -fx-border-width: 1.3px;
++    -fx-padding: 12px 18px;
++}
++
++.mission-dialog-heading {
++    -fx-font-size: 28px;
++    -fx-font-weight: 900;
++    -fx-text-fill: white;
++}
++
++.mission-dialog-subtitle {
++    -fx-font-size: 14px;
++    -fx-text-fill: #dbeafe;
++}
++
++.mission-dialog-label {
++    -fx-font-size: 13px;
++    -fx-font-weight: 900;
++    -fx-text-fill: #bfdbfe;
++}
++
++.mission-dialog-field,
++.mission-dialog-area {
++    -fx-background-color: rgba(255, 255, 255, 0.96);
++    -fx-background-radius: 16px;
++    -fx-border-radius: 16px;
++    -fx-border-color: transparent;
++    -fx-padding: 12px 16px;
+     -fx-font-size: 14px;
+-    -fx-text-fill: #64748b;
++    -fx-text-fill: #0f172a;
++    -fx-prompt-text-fill: #94a3b8;
++    -fx-min-width: 420px;
++    -fx-max-width: 420px;
++}
++
++.mission-dialog-area {
++    -fx-min-height: 95px;
++}
++
++.mission-dialog-field:focused,
++.mission-dialog-area:focused {
++    -fx-border-color: #38bdf8;
++    -fx-border-width: 2px;
++}
++
++.combo-box.mission-dialog-field {
++    -fx-padding: 7px 12px;
++}
++
++.date-picker.mission-dialog-field {
++    -fx-padding: 7px 12px;
++}
++
++.mission-create-button {
++    -fx-background-color: linear-gradient(to right, #2563eb, #06b6d4);
++    -fx-text-fill: white;
++    -fx-font-size: 13px;
++    -fx-font-weight: 900;
++    -fx-background-radius: 999px;
++    -fx-padding: 10px 22px;
++    -fx-cursor: hand;
++}
++
++.mission-cancel-button {
++    -fx-background-color: rgba(255, 255, 255, 0.18);
++    -fx-text-fill: white;
++    -fx-font-size: 13px;
++    -fx-font-weight: 900;
++    -fx-background-radius: 999px;
++    -fx-padding: 10px 22px;
++    -fx-cursor: hand;
++}
++.replace-dialog-pane {
++    -fx-background-color: linear-gradient(to bottom right, #020617, #312e81);
++}
++
++.replace-dialog-pane > .button-bar > .container {
++    -fx-background-color: transparent;
++    -fx-padding: 0 28px 24px 28px;
++}
++
++.replace-dialog-content {
++    -fx-background-color: rgba(255, 255, 255, 0.13);
++    -fx-background-radius: 28px;
++    -fx-border-radius: 28px;
++    -fx-border-color: rgba(255, 255, 255, 0.30);
++    -fx-border-width: 1.4px;
++    -fx-min-width: 390px;
++}
++
++.replace-dialog-icon {
++    -fx-font-size: 42px;
++    -fx-text-fill: #facc15;
++    -fx-background-color: rgba(250, 204, 21, 0.16);
++    -fx-background-radius: 999px;
++    -fx-border-radius: 999px;
++    -fx-border-color: rgba(250, 204, 21, 0.45);
++    -fx-border-width: 1.5px;
++    -fx-padding: 14px 22px;
++}
++
++.replace-dialog-title {
++    -fx-font-size: 28px;
++    -fx-font-weight: 900;
++    -fx-text-fill: white;
++    -fx-text-alignment: center;
++}
++
++.replace-dialog-message {
++    -fx-font-size: 15px;
++    -fx-text-fill: #dbeafe;
++    -fx-text-alignment: center;
++    -fx-line-spacing: 5px;
++}
++
++.replace-confirm-button {
++    -fx-background-color: linear-gradient(to right, #ef4444, #f97316);
++    -fx-text-fill: white;
++    -fx-font-size: 13px;
++    -fx-font-weight: 900;
++    -fx-background-radius: 999px;
++    -fx-padding: 11px 22px;
++    -fx-cursor: hand;
++}
++
++.replace-confirm-button:hover {
++    -fx-background-color: linear-gradient(to right, #dc2626, #ea580c);
++}
++
++.replace-cancel-button {
++    -fx-background-color: rgba(255, 255, 255, 0.20);
++    -fx-text-fill: white;
++    -fx-font-size: 13px;
++    -fx-font-weight: 900;
++    -fx-background-radius: 999px;
++    -fx-padding: 11px 22px;
++    -fx-cursor: hand;
++}
++
++.replace-cancel-button:hover {
++    -fx-background-color: rgba(255, 255, 255, 0.30);
+ }
+\ No newline at end of file
+-- 
+2.52.0.windows.1
+
